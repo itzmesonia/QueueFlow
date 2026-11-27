@@ -1,0 +1,245 @@
+{
+  "name": "QueueFlow - Virtual Queue Email Notifications",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "queueflow-notify",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "QueueFlow Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "queueflow-notify"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "token.turn_approaching",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Turn Approaching"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "token.status_changed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Status Changed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "token.created",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Token Created"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "route-event",
+      "name": "Route Queue Event",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "notifications@queueflow.local",
+        "toEmail": "={{ $json.body.email.to }}",
+        "subject": "={{ $json.body.email.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.body.email.html }}",
+        "options": {}
+      },
+      "id": "send-approaching-email",
+      "name": "Send Turn Approaching Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [780, 140]
+    },
+    {
+      "parameters": {
+        "fromEmail": "notifications@queueflow.local",
+        "toEmail": "={{ $json.body.email.to }}",
+        "subject": "={{ $json.body.email.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.body.email.html }}",
+        "options": {}
+      },
+      "id": "send-status-email",
+      "name": "Send Status Change Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [780, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "notifications@queueflow.local",
+        "toEmail": "={{ $json.body.email.to }}",
+        "subject": "={{ $json.body.email.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.body.email.html }}",
+        "options": {}
+      },
+      "id": "send-created-email",
+      "name": "Send Confirmation Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [780, 460]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true, \"event\": $json.body ? $json.body.event : \"processed\", \"deliveredBy\": \"n8n\" } }}",
+        "options": {}
+      },
+      "id": "respond-webhook",
+      "name": "Respond to QueueFlow",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1060, 300]
+    }
+  ],
+  "connections": {
+    "QueueFlow Webhook": {
+      "main": [
+        [
+          {
+            "node": "Route Queue Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Queue Event": {
+      "main": [
+        [
+          {
+            "node": "Send Turn Approaching Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Status Change Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Confirmation Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to QueueFlow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Turn Approaching Email": {
+      "main": [
+        [
+          {
+            "node": "Respond to QueueFlow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Status Change Email": {
+      "main": [
+        [
+          {
+            "node": "Respond to QueueFlow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Confirmation Email": {
+      "main": [
+        [
+          {
+            "node": "Respond to QueueFlow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "QueueFlow"
+    }
+  ]
+}

@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QueueFlow — Smart Virtual Queue &amp; n8n Automation</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="4"></rect>
+            <path d="M8 10h8"></path>
+            <path d="M8 14h5"></path>
+            <circle cx="17" cy="14" r="1.5" fill="currentColor" stroke="none"></circle>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">QueueFlow</div>
+          <div class="brand-sub">Virtual Tokens &bull; Live Wait ETA &bull; n8n Email Alerts</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Primary">
+        <button class="nav-tab active" data-view="citizen">Citizen Portal</button>
+        <button class="nav-tab" data-view="staff">Staff Counter</button>
+        <button class="nav-tab" data-view="automation">n8n Automation <span id="notif-badge" class="pill-count">0</span></button>
+      </nav>
+
+      <div class="live-status" id="sse-indicator" title="Real-time queue stream">
+        <span class="dot"></span>
+        <span id="sse-label">Connecting...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- CITIZEN PORTAL -->
+    <section id="view-citizen" class="view active">
+      <div class="hero-strip">
+        <div>
+          <h1>Skip the physical line. Track your turn from anywhere.</h1>
+          <p>Generate a digital token for clinics, service centers, or public offices. Get real-time queue position, dynamic wait estimates, and automated n8n email notifications as your turn approaches.</p>
+        </div>
+        <form id="lookup-form" class="lookup-bar">
+          <input id="lookup-input" type="text" placeholder="Enter token code (e.g. MED-013)" aria-label="Token code lookup" />
+          <button type="submit" class="btn btn-secondary">Track Token</button>
+        </form>
+      </div>
+
+      <div class="grid-two">
+        <!-- Left: Venue Picker & Token Generator -->
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>1. Choose Location &amp; Service</h2>
+              <p class="muted">Select a venue to view live wait times and generate your digital token.</p>
+            </div>
+            <div class="filter-pills" id="category-filters">
+              <button class="filter-pill active" data-cat="all">All</button>
+              <button class="filter-pill" data-cat="clinic">Clinics</button>
+              <button class="filter-pill" data-cat="service_center">Service Centers</button>
+              <button class="filter-pill" data-cat="public_office">Public Offices</button>
+            </div>
+          </div>
+
+          <div id="venue-cards" class="venue-grid"></div>
+
+          <form id="generate-token-form" class="token-form">
+            <div class="form-section-title">2. Service &amp; Visitor Details</div>
+
+            <div class="form-row">
+              <div class="field">
+                <label for="service-select">Service Queue</label>
+                <select id="service-select" required></select>
+              </div>
+              <div class="field">
+                <label for="priority-select">Queue Priority</label>
+                <select id="priority-select">
+                  <option value="standard">Standard Queue</option>
+                  <option value="priority">Priority (Senior / Urgent / Accessibility)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="field">
+                <label for="customer-name">Full Name *</label>
+                <input id="customer-name" type="text" required placeholder="e.g. Ananya Sharma" />
+              </div>
+              <div class="field">
+                <label for="customer-email">Email for n8n Alerts *</label>
+                <input id="customer-email" type="email" required placeholder="you@example.com" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="field">
+                <label for="customer-phone">Phone (Optional)</label>
+                <input id="customer-phone" type="tel" placeholder="+1 555 0199" />
+              </div>
+              <div class="field">
+                <label for="customer-notes">Reason / Notes (Optional)</label>
+                <input id="customer-notes" type="text" placeholder="e.g. Renewal form ready" />
+              </div>
+            </div>
+
+            <div class="form-footer">
+              <div id="selected-service-preview" class="service-hint"></div>
+              <button type="submit" class="btn btn-primary btn-lg" id="generate-btn">Generate Digital Token</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Right: Live Token Pass & Saved Wallet -->
+        <div class="stack-col">
+          <div class="panel" id="active-token-panel">
+            <div class="panel-header">
+              <h2>Your Live Digital Token</h2>
+              <div class="btn-group" id="token-actions-bar"></div>
+            </div>
+            <div id="token-pass-container">
+              <div class="empty-state">
+                <p>No token selected yet. Generate a new token on the left or click a sample token below to watch live updates.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Quick Track &amp; Active Tokens</h3>
+              <span class="muted small">Click any token to inspect live position</span>
+            </div>
+            <div id="saved-tokens-list" class="mini-token-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STAFF COUNTER CONSOLE -->
+    <section id="view-staff" class="view">
+      <div class="staff-toolbar panel">
+        <div class="staff-controls">
+          <div class="field">
+            <label for="staff-venue-select">Managing Venue</label>
+            <select id="staff-venue-select"></select>
+          </div>
+          <div class="field">
+            <label for="staff-service-filter">Service Filter</label>
+            <select id="staff-service-filter">
+              <option value="">All Services</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="staff-counter-label">Your Counter</label>
+            <input id="staff-counter-label" type="text" value="Counter 1" />
+          </div>
+          <div class="field">
+            <label>Active Counters</label>
+            <div class="stepper">
+              <button type="button" class="btn btn-secondary btn-sm" id="dec-counters">-</button>
+              <span id="active-counters-val">2</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="inc-counters">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="staff-cta">
+          <button type="button" class="btn btn-secondary" id="open-add-venue-btn">+ Add Location</button>
+          <button type="button" class="btn btn-primary btn-lg" id="call-next-btn">Call Next Token</button>
+        </div>
+      </div>
+
+      <div class="grid-two staff-grid">
+        <!-- Active / Now Serving Board -->
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Now Calling &amp; Serving</h2>
+            <span class="muted small">Updating status triggers n8n email &amp; advances queue</span>
+          </div>
+          <div id="staff-serving-list" class="serving-cards"></div>
+        </div>
+
+        <!-- Waiting Room Queue -->
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Waiting Queue (<span id="staff-waiting-count">0</span>)</h2>
+            <span class="muted small">Priority tokens are placed ahead automatically</span>
+          </div>
+          <div id="staff-waiting-list" class="queue-table-wrap"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- N8N AUTOMATION INSPECTOR -->
+    <section id="view-automation" class="view">
+      <div class="panel automation-banner">
+        <div class="pipeline-flow">
+          <div class="flow-node">
+            <span class="flow-step">1. Queue Event</span>
+            <strong>Token Created / Approaching / Status Changed</strong>
+          </div>
+          <span class="flow-arrow">&rarr;</span>
+          <div class="flow-node">
+            <span class="flow-step">2. Webhook POST</span>
+            <strong>JSON + Email Template</strong>
+          </div>
+          <span class="flow-arrow">&rarr;</span>
+          <div class="flow-node">
+            <span class="flow-step">3. n8n Switch Router</span>
+            <strong>Turn Approaching vs Status Update</strong>
+          </div>
+          <span class="flow-arrow">&rarr;</span>
+          <div class="flow-node">
+            <span class="flow-step">4. Email Delivery</span>
+            <strong>SMTP / Gmail Notification</strong>
+          </div>
+        </div>
+        <div class="automation-actions">
+          <a href="/api/n8n/workflow" download="queueflow-email-workflow.json" class="btn btn-secondary">Download n8n Workflow JSON</a>
+          <button type="button" class="btn btn-primary" id="test-n8n-btn">Send Test n8n Event</button>
+        </div>
+      </div>
+
+      <div class="grid-two">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>n8n Webhook Configuration</h2>
+          </div>
+          <form id="n8n-settings-form" class="token-form">
+            <div class="field">
+              <label for="n8n-url">n8n Webhook URL</label>
+              <input id="n8n-url" type="url" placeholder="http://localhost:5678/webhook/queueflow-notify" />
+              <small class="muted">Import <code>n8n/queueflow-email-workflow.json</code> into n8n and activate the workflow. If n8n is offline during a demo, QueueFlow still captures full webhook payloads &amp; email previews below.</small>
+            </div>
+            <div class="form-row">
+              <div class="field">
+                <label for="n8n-threshold">Turn Approaching Threshold (Position &le; N)</label>
+                <input id="n8n-threshold" type="number" min="1" max="10" value="2" />
+              </div>
+              <div class="field">
+                <label for="n8n-secret">Optional Secret Header (X-QueueFlow-Secret)</label>
+                <input id="n8n-secret" type="text" placeholder="Optional shared secret" />
+              </div>
+            </div>
+            <div class="form-row">
+              <label class="checkbox-row">
+                <input id="n8n-enabled" type="checkbox" checked />
+                <span>Enable automatic HTTP webhook dispatch to n8n</span>
+              </label>
+            </div>
+            <div class="form-footer">
+              <div class="field-inline">
+                <input id="test-email-input" type="email" value="judge@hackathon.local" placeholder="Test recipient email" />
+              </div>
+              <button type="submit" class="btn btn-primary">Save Settings</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Email &amp; Webhook Delivery Logs</h2>
+            <span class="muted small">Click any log to inspect rendered email &amp; JSON</span>
+          </div>
+          <div id="notification-logs-list" class="logs-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Email & Payload Preview -->
+  <div id="preview-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="modal-title">Email &amp; n8n Payload Inspector</h3>
+          <p id="modal-subtitle" class="muted small"></p>
+        </div>
+        <button class="btn btn-secondary btn-sm" data-close-modal>Close</button>
+      </div>
+      <div class="modal-tabs">
+        <button class="modal-tab active" data-modal-tab="email">Rendered Email</button>
+        <button class="modal-tab" data-modal-tab="payload">n8n Webhook JSON</button>
+      </div>
+      <div id="modal-tab-email" class="modal-body">
+        <iframe id="email-preview-frame" title="Email Preview" class="email-frame"></iframe>
+      </div>
+      <div id="modal-tab-payload" class="modal-body hidden">
+        <pre id="payload-preview-code" class="code-block"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Add Venue -->
+  <div id="venue-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="venue-modal-title">
+    <div class="modal-backdrop" data-close-venue-modal></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="venue-modal-title">Add New Queue Location</h3>
+        <button class="btn btn-secondary btn-sm" data-close-venue-modal>Close</button>
+      </div>
+      <form id="add-venue-form" class="token-form modal-body">
+        <div class="field">
+          <label for="new-venue-name">Location Name *</label>
+          <input id="new-venue-name" type="text" required placeholder="e.g. Northside Dental Clinic" />
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="new-venue-category">Category *</label>
+            <select id="new-venue-category">
+              <option value="clinic">Clinic</option>
+              <option value="service_center">Service Center</option>
+              <option value="public_office">Public Office</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="new-venue-counters">Active Counters</label>
+            <input id="new-venue-counters" type="number" min="1" max="20" value="2" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="new-venue-address">Address *</label>
+          <input id="new-venue-address" type="text" required placeholder="e.g. 412 Main St, Floor 2" />
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="new-service-name">Initial Service Name *</label>
+            <input id="new-service-name" type="text" required placeholder="e.g. Dental Checkup" />
+          </div>
+          <div class="field">
+            <label for="new-service-prefix">Token Prefix</label>
+            <input id="new-service-prefix" type="text" maxlength="4" value="DNT" />
+          </div>
+          <div class="field">
+            <label for="new-service-avg">Avg Min/Token</label>
+            <input id="new-service-avg" type="number" min="1" max="60" value="10" />
+          </div>
+        </div>
+        <div class="form-footer">
+          <span></span>
+          <button type="submit" class="btn btn-primary">Create Location</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
